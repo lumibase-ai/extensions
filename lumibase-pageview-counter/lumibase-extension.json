@@ -1,0 +1,19 @@
+{
+  "name": "lumibase-pageview-counter",
+  "version": "1.0.0",
+  "type": "panel",
+  "entry": "./src/index.tsx",
+  "displayName": "Pageview Counter",
+  "description": "Official dashboard panel showing real pageviews and unique visitors from the built-in pageview module.",
+  "icon": "eye",
+  "author": { "name": "LumiBase Team", "email": "hello@lumibase.dev" },
+  "capabilities": [],
+  "isOfficial": true,
+  "autoInstall": true,
+  "enabledByDefault": true,
+  "config": [
+    { "key": "title", "type": "string", "label": "Panel title", "default": "Pageviews" },
+    { "key": "rangeDays", "type": "number", "label": "Days to show", "default": 7 }
+  ],
+  "compatibleWith": "^0.6.0"
+}
