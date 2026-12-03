@@ -1,13 +1,13 @@
+import type { InterfaceProps } from '@lumibase/extension-sdk';
 import { useMemo } from 'react';
 
-interface InterfaceProps<T> {
-  value: T | null;
-  onChange: (value: T | null) => void;
-  disabled?: boolean;
-  options?: Record<string, any>;
+
+export interface SeoMetaOptions {
+  titleLimit?: number;
+  descLimit?: number;
 }
 
-interface SeoMeta {
+export interface SeoMeta {
   title?: string;
   description?: string;
 }
@@ -132,7 +132,7 @@ export default function SeoMetaInterface({
   onChange,
   disabled,
   options,
-}: InterfaceProps<SeoMeta>) {
+}: InterfaceProps<SeoMeta, SeoMetaOptions>) {
   const titleLimit = Number(options?.titleLimit ?? 60);
   const descLimit = Number(options?.descLimit ?? 160);
 
