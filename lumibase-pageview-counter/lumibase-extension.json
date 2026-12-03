@@ -13,7 +13,7 @@
   "enabledByDefault": true,
   "config": [
     { "key": "title", "type": "string", "label": "Panel title", "default": "Pageviews" },
-    { "key": "rangeDays", "type": "number", "label": "Days to show", "default": 7 }
+    { "key": "rangeDays", "type": "integer", "label": "Days to show", "default": 7 }
   ],
   "compatibleWith": "^0.6.0"
 }

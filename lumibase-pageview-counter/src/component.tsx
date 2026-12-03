@@ -1,15 +1,10 @@
+import { buildDailySeries, isoDaysAgo, type StatsRow } from './series';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 
 interface PanelProps {
   options?: Record<string, any>;
 }
 
-interface StatsRow {
-  day: string;
-  path: string;
-  views: number;
-  uniques: number;
-}
 interface StatsResponse {
   data?: { totalViews: number; totalUniques: number; rows: StatsRow[] };
   errors?: unknown;
@@ -87,13 +82,6 @@ function bar(height: number): CSSProperties {
   };
 }
 
-/** YYYY-MM-DD `n` days ago (UTC). */
-function isoDaysAgo(n: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() - n);
-  return d.toISOString().slice(0, 10);
-}
-
 export default function PageviewCounterPanel({ options }: PanelProps) {
   const title = (options?.title as string) || 'Pageviews';
   const rangeDays = Math.max(1, Number(options?.rangeDays) || 7);
@@ -128,20 +116,7 @@ export default function PageviewCounterPanel({ options }: PanelProps) {
     };
   }, [range.from, range.to]);
 
-  // Aggregate rows into a per-day view total for the trend chart.
-  const perDay = useMemo(() => {
-    const byDay = new Map<string, number>();
-    for (const r of stats?.rows ?? []) {
-      byDay.set(r.day, (byDay.get(r.day) ?? 0) + r.views);
-    }
-    const days: { day: string; views: number }[] = [];
-    for (let i = rangeDays - 1; i >= 0; i -= 1) {
-      const day = isoDaysAgo(i);
-      days.push({ day, views: byDay.get(day) ?? 0 });
-    }
-    const max = Math.max(1, ...days.map((d) => d.views));
-    return days.map((d) => ({ ...d, height: Math.round((d.views / max) * 100) }));
-  }, [stats, rangeDays]);
+  const perDay = useMemo(() => buildDailySeries(stats?.rows ?? [], rangeDays), [stats, rangeDays]);
 
   return (
     <div style={styles.card}>

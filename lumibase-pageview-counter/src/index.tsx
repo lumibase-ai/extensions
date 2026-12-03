@@ -19,7 +19,7 @@ export default {
   component: Component,
   options: [
     { field: 'title', name: 'Panel title', type: 'string' },
-    { field: 'rangeDays', name: 'Days to show', type: 'number' },
+    { field: 'rangeDays', name: 'Days to show', type: 'integer' },
   ],
 };
 

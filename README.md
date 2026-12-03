@@ -1,33 +1,66 @@
-# Lumibase Extensions
+# LumiBase Extensions
 
-Extensions sub-repository for [Lumibase CMS](https://github.com/khuepm2).
+Example and official extensions for LumiBase CMS. Each top-level directory is one
+self-contained extension, built against the published
+[`@lumibase/extension-sdk`](https://www.npmjs.com/package/@lumibase/extension-sdk).
+No LumiBase monorepo checkout is needed.
 
-This repo contains custom extensions, plugins, and integrations that extend the core functionality of the Lumibase CMS platform.
+| Directory                   | Type        | What it does                                         |
+| --------------------------- | ----------- | ---------------------------------------------------- |
+| `analytics-panel`           | `panel`     | Dashboard card with traffic stats (demo data)        |
+| `ecommerce-endpoint`        | `endpoint`  | Mock product & inventory API (Hono routes)           |
+| `forms-module`              | `module`    | Form builder page (UI demo)                          |
+| `i18n-hook`                 | `hook`      | Tags translatable fields before item updates         |
+| `lumibase-pageview-counter` | `panel`     | Pageviews and unique visitors from the CMS           |
+| `media-badge-display`       | `display`   | Format / optimization badge for a media field        |
+| `seo-meta-interface`        | `interface` | SEO title & description editor with snippet preview  |
 
-## Structure
+## Quick start
+
+Requires Node.js 20+ and pnpm (the version is pinned in `package.json`; with
+Corepack: `corepack enable`).
+
+```bash
+git clone https://github.com/lumibase-ai/extensions.git
+cd extensions
+pnpm install
+pnpm check:manifests   # manifest + README check for every extension
+pnpm typecheck
+pnpm build             # writes <extension>/dist/index.js
+pnpm test
+```
+
+Work on a single extension with `pnpm --filter <package-name> <script>`, or run
+the scripts from inside its directory.
+
+## Layout
 
 ```
 extensions/
-├── README.md
-└── <extension-name>/     # Each extension lives in its own directory
+├── package.json             # workspace root (scripts only)
+├── pnpm-workspace.yaml      # every top-level directory is a package
+├── pnpm-lock.yaml
+├── scripts/check-extensions.mjs
+└── <extension>/
+    ├── lumibase-extension.json   # manifest read by the CMS
+    ├── package.json              # typecheck / build / test scripts
+    ├── README.md
+    ├── src/index.ts(x)           # entry; tests live next to it as *.test.ts(x)
+    ├── tsconfig.json
+    └── vite.config.ts            # library build to dist/index.js (ESM)
 ```
 
-## Getting Started
+## Continuous integration
 
-Clone this repo into your Lumibase workspace:
-
-```bash
-git clone <repo-url> extensions
-```
-
-Each extension follows its own setup instructions found in its subdirectory.
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`:
+the manifest/README check, then install, typecheck, build and test for each
+extension in its own job. The `CI result` job aggregates them.
 
 ## Contributing
 
-1. Create a new directory for your extension
-2. Include a `README.md` with usage instructions
-3. Open a pull request against `main`
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to add an extension.
 
 ## License
 
-See the root Lumibase repository for license information.
+[MIT](LICENSE). The SDK these extensions depend on is distributed under its own
+license; see its package on npm.
