@@ -1,0 +1,15 @@
+{
+  "name": "lumibase-extensions",
+  "private": true,
+  "license": "MIT",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "check:manifests": "node scripts/check-extensions.mjs",
+    "typecheck": "pnpm -r --workspace-concurrency=1 run typecheck",
+    "build": "pnpm -r run build",
+    "test": "pnpm -r run test"
+  }
+}
