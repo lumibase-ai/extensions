@@ -37,3 +37,7 @@ test('plan rejects version drift and unknown extensions', () => {
   assert.throws(() => plan('demo@1.0.0', fixture('1.0.0', '1.0.1')), /package.json version/);
   assert.throws(() => plan('nope@1.0.0', fixture('1.0.0', '1.0.0')), /no extension/);
 });
+
+test('plan rejects pre-release versions', () => {
+  assert.throws(() => plan('demo@1.0.0-rc.1', fixture('1.0.0-rc.1', '1.0.0-rc.1')), /pre-release/);
+});

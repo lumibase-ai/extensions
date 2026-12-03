@@ -29,6 +29,8 @@ export function parseTag(tag) {
 /** Check the tag against the extension's manifest and package.json. */
 export function plan(tag, root = ROOT) {
   const { extension, version } = parseTag(tag);
+  // Every tag becomes a signed catalog release; pre-releases are not supported.
+  if (version.includes('-')) throw new Error(`pre-release version ${version} cannot be released`);
   const dir = join(root, extension);
   const manifestPath = join(dir, 'lumibase-extension.json');
   if (!existsSync(manifestPath)) throw new Error(`no extension "${extension}" in this repository`);
