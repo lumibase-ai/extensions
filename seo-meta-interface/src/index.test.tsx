@@ -22,14 +22,14 @@ describe('seo-meta-interface', () => {
   });
 
   it('renders placeholders for an empty value', () => {
-    const html = render(<Component value={null} onChange={() => {}} />);
+    const html = render(<Component field={null} value={null} onChange={() => {}} />);
     expect(html).toContain('Your SEO title appears here');
     expect(html).toContain('0 / 60');
   });
 
   it('counts characters against configured limits', () => {
     const html = render(
-      <Component value={{ title: 'Hello', description: 'World' }} onChange={() => {}} options={{ titleLimit: 10, descLimit: 20 }} />,
+      <Component field={null} value={{ title: 'Hello', description: 'World' }} onChange={() => {}} options={{ titleLimit: 10, descLimit: 20 }} />,
     );
     expect(html).toContain('5 / 10');
     expect(html).toContain('5 / 20');
