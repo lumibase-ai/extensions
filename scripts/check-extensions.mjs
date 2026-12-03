@@ -2,7 +2,9 @@
 // Checks every extension directory in this repository:
 //   - lumibase-extension.json exists and matches the published SDK's
 //     `ExtensionManifest` contract (types mirrored below);
-//   - the manifest's entry file exists and its version matches package.json;
+//   - the manifest's entry file exists (it is a SOURCE path such as ./src/index.tsx:
+//     the core's extension discovery resolves `entry` against the extension folder
+//     and bundles it itself, so it must not point at dist/) and its version matches package.json;
 //   - README.md exists and starts with a heading;
 //   - package.json depends on the published SDK (no `workspace:` protocol)
 //     and defines the typecheck / build / test scripts CI runs.

@@ -32,6 +32,9 @@ ones follow the same checks.
    }
    ```
 
+   - `entry` is a source path (for example `./src/index.tsx`), not `dist/index.js`:
+     the host's extension discovery resolves it against the extension folder and
+     bundles it itself. `pnpm build` output in `dist/` is a standalone artifact.
    - `type` is one of `hook`, `endpoint`, `operation`, `interface`, `display`,
      `layout`, `panel`, `module`.
    - `config[].type` is one of `string`, `integer`, `boolean`, `json`, and
