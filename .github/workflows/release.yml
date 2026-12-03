@@ -1,0 +1,115 @@
+name: Release
+
+# Push a tag named <extension>@<version> (for example
+# lumibase-pageview-counter@1.0.0) to build, sign and publish that version.
+# A published version is immutable: re-running for a tag whose GitHub Release
+# already exists changes nothing. To fix a release, bump the version and tag again.
+
+on:
+  push:
+    tags: ['*@*']
+
+permissions:
+  contents: read
+
+# Never cancel a release half-way; serialise runs for the same tag.
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release # holds the signing key and publish token secrets
+    permissions:
+      contents: write # create the GitHub Release
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      # LumiBase core revision that provides the `lumibase-ext` CLI.
+      CLI_REF: ${{ vars.LUMIBASE_CLI_REF || 'main' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Resolve tag
+        id: plan
+        run: node scripts/release-plan.mjs "$TAG" >> "$GITHUB_OUTPUT"
+
+      # Immutability: an existing Release for this tag means the version is already
+      # published. Everything after this step is skipped.
+      - name: Check for an existing release
+        id: existing
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; nothing to do."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.existing.outputs.exists == 'false'
+
+      - name: Build bundle
+        if: steps.existing.outputs.exists == 'false'
+        env:
+          EXTENSION: ${{ steps.plan.outputs.extension }}
+        run: |
+          pnpm install --frozen-lockfile --filter "./$EXTENSION..."
+          pnpm --dir "$EXTENSION" run typecheck
+          pnpm --dir "$EXTENSION" run test
+          pnpm --dir "$EXTENSION" run build
+
+      - name: Get the lumibase-ext CLI
+        if: steps.existing.outputs.exists == 'false'
+        run: |
+          git clone --depth 1 --branch "$CLI_REF" https://github.com/khuepm/LumiBase.git "$RUNNER_TEMP/lumibase"
+          cd "$RUNNER_TEMP/lumibase"
+          pnpm install --frozen-lockfile --filter @lumibase/extension-cli...
+          printf '#!/bin/sh\nexec node --experimental-strip-types %s/packages/extension-cli/src/cli.ts "$@"\n' "$PWD" > "$RUNNER_TEMP/lumibase-ext"
+          chmod +x "$RUNNER_TEMP/lumibase-ext"
+
+      - name: Sign bundle
+        if: steps.existing.outputs.exists == 'false'
+        env:
+          BUNDLE: ${{ steps.plan.outputs.bundle }}
+          SIGNING_KEY: ${{ secrets.EXT_SIGNING_KEY }}
+          SIGNING_KEY_ID: ${{ secrets.EXT_SIGNING_KEY_ID }}
+        run: |
+          umask 077
+          keyfile="$RUNNER_TEMP/signing.key.pem"
+          printf '%s\n' "$SIGNING_KEY" > "$keyfile"
+          "$RUNNER_TEMP/lumibase-ext" sign --bundle "$BUNDLE" --key "$keyfile" --key-id "$SIGNING_KEY_ID"
+          rm -f "$keyfile"
+
+      - name: Create GitHub Release
+        if: steps.existing.outputs.exists == 'false'
+        env:
+          BUNDLE: ${{ steps.plan.outputs.bundle }}
+          EXTENSION: ${{ steps.plan.outputs.extension }}
+        run: |
+          cp "$BUNDLE" "$RUNNER_TEMP/$EXTENSION.js"
+          cp "$BUNDLE.sig.json" "$RUNNER_TEMP/$EXTENSION.js.sig.json"
+          gh release create "$TAG" "$RUNNER_TEMP/$EXTENSION.js" "$RUNNER_TEMP/$EXTENSION.js.sig.json" \
+            --verify-tag --title "$TAG" --notes "Signed bundle for $TAG. SHA-256: $(sha256sum "$BUNDLE" | cut -d' ' -f1)"
+
+      # Publishes through the CLI, which records the version in the catalog with the
+      # digest from the signature sidecar.
+      - name: Publish to the catalog
+        if: steps.existing.outputs.exists == 'false'
+        env:
+          BUNDLE: ${{ steps.plan.outputs.bundle }}
+          EXTENSION: ${{ steps.plan.outputs.extension }}
+          LUMIBASE_PUBLISH_URL: ${{ vars.LUMIBASE_PUBLISH_URL }}
+          LUMIBASE_PUBLISH_TOKEN: ${{ secrets.LUMIBASE_PUBLISH_TOKEN }}
+        run: |
+          "$RUNNER_TEMP/lumibase-ext" publish --dir "$EXTENSION" --bundle "$BUNDLE" --sig "$BUNDLE.sig.json"

@@ -91,3 +91,25 @@ ones follow the same checks.
   pull request instead of working around it silently.
 - By contributing you agree that your contribution is licensed under the
   repository's [MIT License](LICENSE).
+
+## Releasing (maintainers)
+
+1. Bump `version` in the extension's `lumibase-extension.json` and `package.json`
+   (they must match) and merge.
+2. Push a tag named `<extension>@<version>`, for example
+   `lumibase-pageview-counter@1.1.0`.
+
+The `Release` workflow then builds the bundle, signs it with the official key,
+attaches the bundle and its `.sig.json` (SHA-256 digest and signature) to a
+GitHub Release, and publishes it with `lumibase-ext publish`.
+
+- Published versions are immutable. If a GitHub Release for the tag already
+  exists, re-running the workflow does nothing; ship a fix as a new version.
+- The workflow reads `EXT_SIGNING_KEY` (Ed25519 private key, PEM),
+  `EXT_SIGNING_KEY_ID` and `LUMIBASE_PUBLISH_TOKEN` from secrets and
+  `LUMIBASE_PUBLISH_URL` from variables of the `release` environment.
+  `LUMIBASE_CLI_REF` optionally pins the LumiBase revision that provides the
+  `lumibase-ext` CLI (default `main`).
+- The publish step calls `lumibase-ext publish`; the CLI in LumiBase currently
+  ships `keygen`, `sign`, `verify` and `dev`, so the step needs the `publish`
+  command to be available at the pinned revision.

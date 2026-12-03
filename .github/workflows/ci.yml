@@ -29,6 +29,8 @@ jobs:
           node-version: 22
       - name: Check every extension
         run: node scripts/check-extensions.mjs
+      - name: Test scripts
+        run: node --test scripts/__tests__/*.test.mjs
       - name: List extensions
         id: list
         run: |
