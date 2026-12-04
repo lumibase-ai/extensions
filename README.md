@@ -13,6 +13,7 @@ No LumiBase monorepo checkout is needed.
 | `i18n-hook`                 | `hook`      | Tags translatable fields before item updates         |
 | `lumibase-pageview-counter` | `panel`     | Pageviews and unique visitors from the CMS           |
 | `media-badge-display`       | `display`   | Format / optimization badge for a media field        |
+| `reading-stats-hook`        | `hook`      | Sample paid (pay-what-you-want) extension with entitlement checks |
 | `seo-meta-interface`        | `interface` | SEO title & description editor with snippet preview  |
 
 ## Quick start
