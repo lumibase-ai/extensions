@@ -64,6 +64,19 @@ describe('entitlement adapter', () => {
   it('rejects malformed records and survives a throwing API', async () => {
     expect(await readEntitlement(ctx({ get: () => ({ amount: -1 }) }).ctx)).toEqual({ state: 'none' });
     expect(await readEntitlement(ctx({ get: () => ({ amount: 'a lot' }) }).ctx)).toEqual({ state: 'none' });
+    expect(await readEntitlement(ctx({ get: () => ({ amount: Number.NaN }) }).ctx)).toEqual({ state: 'none' });
+    expect(await readEntitlement(ctx({ get: () => ({ amount: Number.POSITIVE_INFINITY }) }).ctx)).toEqual({
+      state: 'none',
+    });
+    expect(await readEntitlement(ctx({ get: () => ({}) }).ctx)).toEqual({ state: 'none' });
+    expect(await readEntitlement(ctx({ get: 'not a function' }).ctx)).toEqual({
+      state: 'unavailable',
+      reason: 'api-missing',
+    });
+    expect(await readEntitlement(ctx({ get: () => Promise.reject(new Error('rejected')) }).ctx)).toEqual({
+      state: 'unavailable',
+      reason: 'api-error',
+    });
     const { ctx: c, warn } = ctx({
       get: () => {
         throw new Error('boom');
@@ -114,6 +127,12 @@ describe('hook', () => {
   it('unlocks reading time with an entitlement of amount > 0 and honours wordsPerMinute', async () => {
     const { stats } = await run({ get: async () => ({ amount: 5 }) }, { wordsPerMinute: 100 });
     expect(stats).toEqual({ words: 452, readingMinutes: 5 });
+  });
+
+  it('does not let a client-supplied _readingStats unlock the paid field', async () => {
+    const payload: Record<string, unknown> = { body: 'one two three', _readingStats: { words: 1, readingMinutes: 99 } };
+    await hook.handler({ payload, ctx: ctx({ get: () => null }).ctx });
+    expect(payload._readingStats).toEqual({ words: 3 });
   });
 
   it('ignores non-object payloads', async () => {
