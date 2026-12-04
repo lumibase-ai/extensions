@@ -4,7 +4,7 @@ name: Publish official extensions
 # publish all official extensions at that version. The tagged commit must be on main and
 # every official extension must be at exactly <version>.
 #
-# The publish job runs only for tags, and publishes only when the LUMIBASE_PUBLISH_TOKEN
+# The publish job runs only for tag pushes, and publishes only when the LUMIBASE_PUBLISH_TOKEN
 # secret exists in the `release` environment. Without it, and for manual runs (which never
 # publish), the workflow stops after building, packing and installing the artifacts into a
 # fresh fixture: a dry run.
@@ -82,7 +82,9 @@ jobs:
   publish:
     name: Publish ${{ github.ref_name }}
     needs: verify
-    if: startsWith(github.ref, 'refs/tags/')
+    # Only a tag push publishes. A manual run (workflow_dispatch) can be started on a tag
+    # ref too, so the ref alone is not enough.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release # holds the signing key and publish token; restrict who may deploy to it
@@ -90,7 +92,8 @@ jobs:
       contents: write # create the GitHub Release
     env:
       TAG: ${{ github.ref_name }}
-      GH_TOKEN: ${{ github.token }}
+      # GH_TOKEN (contents: write) is set only on the steps that call `gh`, never here: this
+      # job also runs the repo's build, the pinned CLI install and the bundles themselves.
       GH_REPO: ${{ github.repository }}
       CLI_REF: ${{ vars.LUMIBASE_CLI_REF }}
       # Whether the secret exists, never its value.
@@ -99,6 +102,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # full history, to re-prove the tagged commit is on main
+
+      # Re-checked next to the secrets; the verify job's check is not relied on alone.
+      - name: Tagged commit must be on main
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          node scripts/release-guard.mjs "$GITHUB_SHA" origin/main
 
       - name: Decide publish or dry run
         id: mode
@@ -110,13 +120,14 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
-          cache: pnpm
+          node-version: 22 # no package cache here: this job holds the signing key
 
       # An existing Release means this train is fully published; re-runs change nothing.
       - name: Check for an existing release
         id: existing
         if: steps.mode.outputs.mode == 'publish'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if out=$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq .html_url 2>&1); then
             echo "Release $TAG already exists ($out); nothing to do."
@@ -187,6 +198,8 @@ jobs:
 
       - name: Create GitHub Release
         if: steps.mode.outputs.mode == 'publish' && steps.existing.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$TAG" "$RUNNER_TEMP"/pack/*.tgz "$RUNNER_TEMP/pack/SHA256SUMS" \
             --verify-tag --title "$TAG" --notes "Official extensions $TAG. Checksums are in SHA256SUMS."
