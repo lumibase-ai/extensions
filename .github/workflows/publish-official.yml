@@ -1,0 +1,205 @@
+name: Publish official extensions
+
+# Push a tag `official-v<version>` (for example official-v1.0.0) to build, pack, sign and
+# publish all official extensions at that version. The tagged commit must be on main and
+# every official extension must be at exactly <version>.
+#
+# The publish job runs only for tag pushes, and publishes only when the LUMIBASE_PUBLISH_TOKEN
+# secret exists in the `release` environment. Without it, and for manual runs (which never
+# publish), the workflow stops after building, packing and installing the artifacts into a
+# fresh fixture: a dry run.
+#
+# Single extensions are still released with their own `<extension>@<version>` tag
+# (release.yml); use this workflow for the whole set.
+
+on:
+  push:
+    tags: ['official-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-official-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  # No secrets here: this job is the dry run.
+  verify:
+    name: Build, pack and verify install
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Tagged commit must be on main
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          node scripts/release-guard.mjs "$GITHUB_SHA" origin/main
+
+      # Validates the tag against the manifests. The token lives in the `release`
+      # environment, which this job must not use, so the publish job decides the mode.
+      - name: Validate tag
+        run: node scripts/publish-mode.mjs "$GITHUB_REF" false
+
+      - name: Check manifests and READMEs
+        run: node scripts/check-extensions.mjs
+
+      - name: Install, typecheck, test, build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run typecheck
+          pnpm run test
+          pnpm run build
+
+      - name: Pack
+        run: node scripts/pack-extensions.mjs --out "$RUNNER_TEMP/pack" --expect 7
+
+      - name: Install into a fresh fixture and load
+        run: node scripts/verify-install.mjs "$RUNNER_TEMP/pack" --expect 7
+
+      - name: Summary
+        run: |
+          {
+            echo "### Official extensions: packed and install-verified"
+            echo '```'
+            cat "$RUNNER_TEMP/pack/SHA256SUMS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish ${{ github.ref_name }}
+    needs: verify
+    # Only a tag push publishes. A manual run (workflow_dispatch) can be started on a tag
+    # ref too, so the ref alone is not enough.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release # holds the signing key and publish token; restrict who may deploy to it
+    permissions:
+      contents: write # create the GitHub Release
+    env:
+      TAG: ${{ github.ref_name }}
+      # GH_TOKEN (contents: write) is set only on the steps that call `gh`, never here: this
+      # job also runs the repo's build, the pinned CLI install and the bundles themselves.
+      GH_REPO: ${{ github.repository }}
+      CLI_REF: ${{ vars.LUMIBASE_CLI_REF }}
+      # Whether the secret exists, never its value.
+      TOKEN_PRESENT: ${{ secrets.LUMIBASE_PUBLISH_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # full history, to re-prove the tagged commit is on main
+
+      # Re-checked next to the secrets; the verify job's check is not relied on alone.
+      - name: Tagged commit must be on main
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          node scripts/release-guard.mjs "$GITHUB_SHA" origin/main
+
+      - name: Decide publish or dry run
+        id: mode
+        run: |
+          node scripts/publish-mode.mjs "$GITHUB_REF" "$TOKEN_PRESENT" | tee -a "$GITHUB_OUTPUT"
+          echo "::notice::$(node scripts/publish-mode.mjs "$GITHUB_REF" "$TOKEN_PRESENT" | grep ^reason=)"
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22 # no package cache here: this job holds the signing key
+
+      # An existing Release means this train is fully published; re-runs change nothing.
+      - name: Check for an existing release
+        id: existing
+        if: steps.mode.outputs.mode == 'publish'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if out=$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq .html_url 2>&1); then
+            echo "Release $TAG already exists ($out); nothing to do."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif grep -q 'HTTP 404' <<<"$out"; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Could not determine whether Release $TAG exists: $out"
+            exit 1
+          fi
+
+      - name: Build, pack and verify install
+        if: steps.mode.outputs.mode == 'publish' && steps.existing.outputs.exists == 'false'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+          node scripts/pack-extensions.mjs --out "$RUNNER_TEMP/pack" --expect 7
+          node scripts/verify-install.mjs "$RUNNER_TEMP/pack" --expect 7
+
+      - name: Get the lumibase-ext CLI (pinned)
+        if: steps.mode.outputs.mode == 'publish' && steps.existing.outputs.exists == 'false'
+        run: |
+          if ! [[ "$CLI_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Set the LUMIBASE_CLI_REF variable of the release environment to a full 40-character commit SHA."
+            exit 1
+          fi
+          dir="$RUNNER_TEMP/lumibase"
+          git init -q "$dir"
+          cd "$dir"
+          git fetch --depth 1 https://github.com/khuepm/LumiBase.git "$CLI_REF"
+          git checkout -q --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CLI_REF" ] || { echo "::error::Fetched revision does not match CLI_REF"; exit 1; }
+          pnpm install --frozen-lockfile --filter @lumibase/extension-cli...
+          printf '#!/bin/sh\nexec node --experimental-strip-types %s/packages/extension-cli/src/cli.ts "$@"\n' "$PWD" > "$RUNNER_TEMP/lumibase-ext"
+          chmod +x "$RUNNER_TEMP/lumibase-ext"
+
+      # Sign every bundle and verify all signatures before publishing any of them, so a bad
+      # key or signature cannot leave the catalog half updated.
+      - name: Sign and verify bundles
+        if: steps.mode.outputs.mode == 'publish' && steps.existing.outputs.exists == 'false'
+        env:
+          SIGNING_KEY: ${{ secrets.EXT_SIGNING_KEY }}
+          SIGNING_KEY_ID: ${{ secrets.EXT_SIGNING_KEY_ID }}
+        run: |
+          [ -n "$SIGNING_KEY" ] && [ -n "$SIGNING_KEY_ID" ] || { echo "::error::EXT_SIGNING_KEY and EXT_SIGNING_KEY_ID must be set; refusing to publish unsigned bundles."; exit 1; }
+          umask 077
+          keyfile="$RUNNER_TEMP/signing.key.pem"
+          trap 'rm -f "$keyfile"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$keyfile"
+          for ext in $(node -e 'import("./scripts/pack-extensions.mjs").then(m=>console.log(m.officialExtensions().join(" ")))'); do
+            "$RUNNER_TEMP/lumibase-ext" sign --bundle "$ext/dist/index.js" --key "$keyfile" --key-id "$SIGNING_KEY_ID"
+          done
+          rm -f "$keyfile"
+          for ext in $(node -e 'import("./scripts/pack-extensions.mjs").then(m=>console.log(m.officialExtensions().join(" ")))'); do
+            "$RUNNER_TEMP/lumibase-ext" verify --bundle "$ext/dist/index.js"
+          done
+
+      # The catalog first, the Release last: the Release is the "done" marker.
+      - name: Publish to the catalog
+        if: steps.mode.outputs.mode == 'publish' && steps.existing.outputs.exists == 'false'
+        env:
+          LUMIBASE_PUBLISH_URL: ${{ vars.LUMIBASE_PUBLISH_URL }}
+          LUMIBASE_PUBLISH_TOKEN: ${{ secrets.LUMIBASE_PUBLISH_TOKEN }}
+        run: |
+          for ext in $(node -e 'import("./scripts/pack-extensions.mjs").then(m=>console.log(m.officialExtensions().join(" ")))'); do
+            "$RUNNER_TEMP/lumibase-ext" publish --dir "$ext" --bundle "$ext/dist/index.js" --sig "$ext/dist/index.js.sig.json"
+          done
+
+      - name: Create GitHub Release
+        if: steps.mode.outputs.mode == 'publish' && steps.existing.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" "$RUNNER_TEMP"/pack/*.tgz "$RUNNER_TEMP/pack/SHA256SUMS" \
+            --verify-tag --title "$TAG" --notes "Official extensions $TAG. Checksums are in SHA256SUMS."

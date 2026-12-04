@@ -7,6 +7,7 @@
   "description": "Dashboard panel showing pageviews, visitors and a 7-day trend (demo data).",
   "icon": "bar-chart-3",
   "author": { "name": "LumiBase Team", "email": "hello@lumibase.dev" },
+  "isOfficial": true,
   "capabilities": [],
   "config": [
     { "key": "title", "type": "string", "label": "Panel title", "default": "Analytics Overview" },

@@ -7,6 +7,7 @@
   "description": "Mock product & inventory API mounted at /extensions/ecommerce.",
   "icon": "shopping-cart",
   "author": { "name": "LumiBase Team", "email": "hello@lumibase.dev" },
+  "isOfficial": true,
   "capabilities": ["http:fetch"],
   "config": [{ "key": "provider", "type": "string", "label": "Provider", "default": "shopify" }],
   "compatibleWith": "^0.6.0"
