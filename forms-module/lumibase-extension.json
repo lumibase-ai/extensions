@@ -7,6 +7,7 @@
   "description": "A drag-style form builder page (UI demo; not yet persisted).",
   "icon": "list-checks",
   "author": { "name": "LumiBase Team", "email": "hello@lumibase.dev" },
+  "isOfficial": true,
   "capabilities": [],
   "config": [],
   "compatibleWith": "^0.6.0"
