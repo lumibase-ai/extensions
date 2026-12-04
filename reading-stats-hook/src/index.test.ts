@@ -21,9 +21,9 @@ const text = Array.from({ length: 450 }, () => 'word').join(' ');
 
 async function run(entitlement?: unknown, config: Record<string, unknown> = {}) {
   const payload: Record<string, unknown> = { title: 'Hello there', body: text, views: 7 };
-  const { ctx: c, warn } = ctx(entitlement, config);
+  const { ctx: c } = ctx(entitlement, config);
   await hook.handler({ payload, ctx: c });
-  return { stats: payload._readingStats as Record<string, number>, warn };
+  return { stats: payload._readingStats as Record<string, number> };
 }
 
 describe('manifest', () => {
@@ -46,46 +46,79 @@ describe('manifest', () => {
   });
 });
 
+/** Host-shaped entitlement data (`ctx.entitlement`), with overrides. */
+function ent(over: Record<string, unknown> = {}) {
+  return {
+    v: 1,
+    status: 'active',
+    source: 'platform',
+    scope: { siteId: 'site_1', extension: 'reading-stats' },
+    tier: null,
+    expiresAt: null,
+    limits: {},
+    unrestricted: false,
+    reason: null,
+    entitled: true,
+    has: async () => true,
+    limit: async () => 0,
+    ...over,
+  };
+}
+
 describe('entitlement adapter', () => {
-  it('reports unavailable when the CMS has no entitlement API', async () => {
-    const { ctx: c } = ctx();
-    expect(await readEntitlement(c)).toEqual({ state: 'unavailable', reason: 'api-missing' });
+  it('reports unavailable when the CMS has no ctx.entitlement', () => {
+    expect(readEntitlement(ctx().ctx)).toEqual({ state: 'unavailable', reason: 'api-missing' });
+    expect(readEntitlement({ entitlement: null })).toEqual({ state: 'unavailable', reason: 'api-missing' });
   });
 
-  it('treats amount 0 and amount > 0 as entitled, and null as none', async () => {
-    expect(await readEntitlement(ctx({ get: () => ({ amount: 0 }) }).ctx)).toEqual({ state: 'entitled', amount: 0 });
-    expect(await readEntitlement(ctx({ get: async () => ({ amount: 12.5 }) }).ctx)).toEqual({
-      state: 'entitled',
-      amount: 12.5,
-    });
-    expect(await readEntitlement(ctx({ get: () => null }).ctx)).toEqual({ state: 'none' });
+  it('is entitled for active and grace, with or without a future expiry', () => {
+    expect(readEntitlement(ctx(ent({ tier: 'pro' })).ctx)).toEqual({ state: 'entitled', status: 'active', tier: 'pro' });
+    expect(readEntitlement(ctx(ent({ status: 'grace' })).ctx)).toMatchObject({ state: 'entitled', status: 'grace' });
+    const future = new Date(Date.now() + 86_400_000).toISOString();
+    expect(readEntitlement(ctx(ent({ expiresAt: future })).ctx).state).toBe('entitled');
   });
 
-  it('rejects malformed records and survives a throwing API', async () => {
-    expect(await readEntitlement(ctx({ get: () => ({ amount: -1 }) }).ctx)).toEqual({ state: 'none' });
-    expect(await readEntitlement(ctx({ get: () => ({ amount: 'a lot' }) }).ctx)).toEqual({ state: 'none' });
-    expect(await readEntitlement(ctx({ get: () => ({ amount: Number.NaN }) }).ctx)).toEqual({ state: 'none' });
-    expect(await readEntitlement(ctx({ get: () => ({ amount: Number.POSITIVE_INFINITY }) }).ctx)).toEqual({
-      state: 'none',
-    });
-    expect(await readEntitlement(ctx({ get: () => ({}) }).ctx)).toEqual({ state: 'none' });
-    expect(await readEntitlement(ctx({ get: 'not a function' }).ctx)).toEqual({
-      state: 'unavailable',
-      reason: 'api-missing',
-    });
-    expect(await readEntitlement(ctx({ get: () => Promise.reject(new Error('rejected')) }).ctx)).toEqual({
-      state: 'unavailable',
-      reason: 'api-error',
-    });
-    const { ctx: c, warn } = ctx({
-      get: () => {
+  it('is not entitled for none, expired, revoked and unavailable statuses', () => {
+    for (const status of ['none', 'expired', 'revoked', 'unavailable']) {
+      const r = readEntitlement(ctx(ent({ status, entitled: true, reason: 'X' })).ctx);
+      expect(r).toEqual({ state: 'none', status, reason: 'X' });
+      expect(isUnlocked(r)).toBe(false);
+    }
+  });
+
+  it('treats an active entitlement past its expiry as not entitled', () => {
+    const past = new Date(Date.now() - 1000).toISOString();
+    expect(readEntitlement(ctx(ent({ expiresAt: past })).ctx)).toMatchObject({ state: 'none', status: 'expired' });
+  });
+
+  it('reads data only: a lying `entitled` flag or throwing methods change nothing', () => {
+    const lying = ent({ status: 'none', entitled: true });
+    expect(isUnlocked(readEntitlement(ctx(lying).ctx))).toBe(false);
+    const throwing = ent({
+      has: () => {
         throw new Error('boom');
       },
     });
-    const status = await readEntitlement(c);
-    expect(status).toEqual({ state: 'unavailable', reason: 'api-error' });
-    expect(isUnlocked(status)).toBe(false);
-    expect(warn).toHaveBeenCalledOnce();
+    expect(isUnlocked(readEntitlement(ctx(throwing).ctx))).toBe(true);
+  });
+
+  it('fails closed on malformed data', () => {
+    const bad: unknown[] = [
+      'yes',
+      42,
+      true,
+      {},
+      { v: 2, status: 'active' },
+      { v: 1 },
+      { v: 1, status: 'platinum' },
+      ent({ expiresAt: 'not a date' }),
+      ent({ expiresAt: 5 }),
+    ];
+    for (const value of bad) {
+      const r = readEntitlement({ entitlement: value });
+      expect(r).toEqual({ state: 'unavailable', reason: 'malformed' });
+      expect(isUnlocked(r)).toBe(false);
+    }
   });
 });
 
@@ -100,43 +133,43 @@ describe('hook', () => {
   });
 
   it('free feature works without an entitlement, paid feature stays locked', async () => {
-    const { stats } = await run({ get: () => null });
+    const { stats } = await run(ent({ status: 'none', entitled: false }));
     expect(stats).toEqual({ words: 452 });
   });
 
   it('works against a CMS without the entitlement API', async () => {
-    const { stats, warn } = await run();
-    expect(stats).toEqual({ words: 452 });
-    expect(warn).not.toHaveBeenCalled();
-  });
-
-  it('keeps the free feature and locks the paid one when the API throws', async () => {
-    const { stats } = await run({
-      get: () => {
-        throw new Error('down');
-      },
-    });
+    const { stats } = await run();
     expect(stats).toEqual({ words: 452 });
   });
 
-  it('unlocks reading time with an entitlement of amount 0', async () => {
-    const { stats } = await run({ get: () => ({ amount: 0 }) });
+  it('keeps the free feature and locks the paid one on malformed entitlement data', async () => {
+    const { stats } = await run('garbage');
+    expect(stats).toEqual({ words: 452 });
+  });
+
+  it('keeps the free feature and locks the paid one for an expired entitlement', async () => {
+    const { stats } = await run(ent({ status: 'expired', entitled: false }));
+    expect(stats).toEqual({ words: 452 });
+  });
+
+  it('unlocks reading time with an active entitlement', async () => {
+    const { stats } = await run(ent());
     expect(stats).toEqual({ words: 452, readingMinutes: 3 });
   });
 
-  it('unlocks reading time with an entitlement of amount > 0 and honours wordsPerMinute', async () => {
-    const { stats } = await run({ get: async () => ({ amount: 5 }) }, { wordsPerMinute: 100 });
+  it('unlocks in the grace period and honours wordsPerMinute', async () => {
+    const { stats } = await run(ent({ status: 'grace' }), { wordsPerMinute: 100 });
     expect(stats).toEqual({ words: 452, readingMinutes: 5 });
   });
 
   it('does not let a client-supplied _readingStats unlock the paid field', async () => {
     const payload: Record<string, unknown> = { body: 'one two three', _readingStats: { words: 1, readingMinutes: 99 } };
-    await hook.handler({ payload, ctx: ctx({ get: () => null }).ctx });
+    await hook.handler({ payload, ctx: ctx(ent({ status: 'none', entitled: false })).ctx });
     expect(payload._readingStats).toEqual({ words: 3 });
   });
 
   it('ignores non-object payloads', async () => {
-    const { ctx: c } = ctx({ get: () => ({ amount: 1 }) });
+    const { ctx: c } = ctx(ent());
     await expect(hook.handler({ payload: null as never, ctx: c })).resolves.toBeUndefined();
   });
 });
