@@ -5,6 +5,7 @@
 //   - the manifest's entry file exists (it is a SOURCE path such as ./src/index.tsx:
 //     the core's extension discovery resolves `entry` against the extension folder
 //     and bundles it itself, so it must not point at dist/) and its version matches package.json;
+//   - the optional "pricing" block is well-formed (scripts/pricing.mjs);
 //   - README.md exists and starts with a heading;
 //   - package.json depends on the published SDK (no `workspace:` protocol)
 //     and defines the typecheck / build / test scripts CI runs.
@@ -14,6 +15,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { validatePricing } from './pricing.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -92,6 +94,7 @@ export function checkExtension(dir) {
         });
       }
     }
+    if (m.pricing !== undefined) errors.push(...validatePricing(m.pricing, at, m.name));
     for (const flag of ['autoInstall', 'enabledByDefault']) {
       if (m[flag] !== undefined && typeof m[flag] !== 'boolean') errors.push(`${at}: "${flag}" must be a boolean`);
     }

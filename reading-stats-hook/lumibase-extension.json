@@ -1,0 +1,21 @@
+{
+  "name": "reading-stats",
+  "version": "0.1.0",
+  "type": "hook",
+  "entry": "./src/index.ts",
+  "displayName": "Reading Stats",
+  "description": "Adds word counts to items on save; reading time unlocks with a pay-what-you-want entitlement (sample).",
+  "icon": "book-open",
+  "author": { "name": "Example Publisher", "email": "publisher@example.com" },
+  "capabilities": ["items:read"],
+  "config": [
+    { "key": "wordsPerMinute", "type": "integer", "label": "Words per minute", "default": 200 }
+  ],
+  "pricing": {
+    "model": "pay-what-you-want",
+    "currency": "USD",
+    "minimumAmount": 0,
+    "suggestedAmount": 5
+  },
+  "compatibleWith": "^0.6.0"
+}
