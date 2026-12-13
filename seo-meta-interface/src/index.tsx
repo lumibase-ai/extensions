@@ -1,4 +1,4 @@
-import Component from './component';
+import Component, { type SeoMeta, type SeoMetaOptions } from './component';
 import { defineInterface } from '@lumibase/extension-sdk';
 
 export const manifest = {
@@ -13,10 +13,10 @@ export const manifest = {
   compatibleWith: '^0.6.0',
 };
 
-export default defineInterface({
+export default defineInterface<SeoMeta, SeoMetaOptions>({
   id: 'seo-meta',
   name: 'SEO Meta Editor',
-  component: Component as any,
+  component: Component,
   types: ['json', 'string'],
   group: 'presentation',
   options: [
