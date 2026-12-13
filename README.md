@@ -40,7 +40,7 @@ extensions/
 ├── package.json             # workspace root (scripts only)
 ├── pnpm-workspace.yaml      # every top-level directory is a package
 ├── pnpm-lock.yaml
-├── scripts/check-extensions.mjs
+├── scripts/                 # check-extensions.mjs, release-plan.mjs (+ tests)
 └── <extension>/
     ├── lumibase-extension.json   # manifest read by the CMS
     ├── package.json              # typecheck / build / test scripts
