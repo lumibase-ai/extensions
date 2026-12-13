@@ -61,6 +61,10 @@ extension in its own job. The `CI result` job aggregates them.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to add an extension.
 
+## Releasing
+
+See [docs/releasing.md](docs/releasing.md) (tag `official-v<version>`) and [docs/sdk-migration.md](docs/sdk-migration.md) for SDK major upgrades.
+
 ## License
 
 [MIT](LICENSE). The SDK these extensions depend on is distributed under its own

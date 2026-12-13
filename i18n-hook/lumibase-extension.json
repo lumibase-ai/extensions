@@ -7,6 +7,7 @@
   "description": "Tags content with detected translatable fields on save (demo hook).",
   "icon": "languages",
   "author": { "name": "LumiBase Team", "email": "hello@lumibase.dev" },
+  "isOfficial": true,
   "capabilities": ["items:read"],
   "config": [
     { "key": "defaultLocale", "type": "string", "label": "Default locale", "default": "en" },

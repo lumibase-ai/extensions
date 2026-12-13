@@ -29,6 +29,8 @@ jobs:
           node-version: 22
       - name: Check every extension
         run: node scripts/check-extensions.mjs
+      - name: SDK surface
+        run: node scripts/sdk-surface.mjs
       - name: Test scripts
         run: node --test scripts/__tests__/*.test.mjs
       - name: List extensions
@@ -67,11 +69,31 @@ jobs:
       - name: Test
         run: pnpm run test
 
+  # The release dry run: pack the official extensions and install them into a fresh fixture.
+  pack:
+    name: Pack and verify install
+    needs: manifests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - run: node scripts/pack-extensions.mjs --out "$RUNNER_TEMP/pack" --expect 7
+      - run: node scripts/verify-install.mjs "$RUNNER_TEMP/pack" --expect 7
+
   # Single, stable check name to mark as required on `main`.
   result:
     name: CI result
     if: always()
-    needs: [manifests, extension]
+    needs: [manifests, extension, pack]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

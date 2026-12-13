@@ -11,6 +11,9 @@
     "test:scripts": "node --test scripts/__tests__/*.test.mjs",
     "typecheck": "pnpm -r --workspace-concurrency=1 run typecheck",
     "build": "pnpm -r run build",
-    "test": "pnpm -r run test"
+    "test": "pnpm -r run test",
+    "check:sdk": "node scripts/sdk-surface.mjs",
+    "pack:official": "node scripts/pack-extensions.mjs --out dist-pack --expect 7",
+    "verify:install": "node scripts/verify-install.mjs dist-pack --expect 7"
   }
 }
