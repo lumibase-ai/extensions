@@ -8,8 +8,10 @@ import { isUnlocked, readEntitlement } from './entitlement';
  * Free:  every save records a word count in `_readingStats.words`.
  * Paid:  with an entitlement it also records `readingMinutes`.
  *
- * The price is pay-what-you-want with a minimum of 0, so an entitlement exists
- * for amount 0 as well as for amount > 0 (see `lumibase-extension.json`).
+ * The price is pay-what-you-want with a minimum of 0, so the host grants an
+ * active entitlement for amount 0 as well as for amount > 0 (see
+ * `lumibase-extension.json`). Access is read from `ctx.entitlement` through
+ * `src/entitlement.ts`, which fails closed on hosts without the API.
  */
 
 export const manifest = {
@@ -45,7 +47,7 @@ export default defineHook<Record<string, unknown>>({
 
     const stats: { words: number; readingMinutes?: number } = { words };
 
-    const status = await readEntitlement(ctx);
+    const status = readEntitlement(ctx);
     if (isUnlocked(status)) {
       stats.readingMinutes = Math.max(1, Math.ceil(words / wordsPerMinute(ctx.config.wordsPerMinute)));
     }

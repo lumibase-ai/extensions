@@ -28,19 +28,25 @@ declare `pricing` yet, so it is repository-checked metadata only.
 
 ## Entitlement checks and the fallback
 
-All entitlement logic is in `src/entitlement.ts`. The published
-`@lumibase/extension-sdk` (2.3.1) has **no** `ctx.entitlement` yet (see
-lumibase-ai/extensions#5), so the adapter reads an *assumed* shape,
-`ctx.entitlement.get()` → `{ amount } | null`, and fails closed:
+All entitlement logic is in `src/entitlement.ts`. It feature-detects the host's
+`ctx.entitlement` (LumiBase core #664) and reads its data fields (`status`,
+`expiresAt`, `tier`); it never calls the host's methods. Access requires status
+`active` or `grace` and no past `expiresAt`. A pay-what-you-want purchase at
+amount 0 is still an active entitlement, so both amount 0 and amount > 0 unlock.
+
+The package stays on the released `@lumibase/extension-sdk` (`^2.3.1`), which
+does not export `entitlementOf` yet, so the adapter validates the shape itself
+and fails closed:
 
 | Situation | Word count | Reading time |
 | --- | --- | --- |
-| Entitlement with amount 0 or > 0 | yes | yes |
-| No entitlement | yes | no |
-| CMS without the API (older CMS) | yes | no |
-| API throws | yes | no (warning logged) |
+| Active or grace entitlement | yes | yes |
+| `none`, `expired`, `revoked` or `unavailable` status | yes | no |
+| Past `expiresAt`, malformed data | yes | no |
+| CMS without `ctx.entitlement` (older CMS) | yes | no |
 
-When the real API ships, only `EntitlementApi` and `readEntitlement` change.
+**Depends on core #664 being released.** Until a CMS ships `ctx.entitlement`,
+the paid feature stays locked everywhere; the free feature is unaffected.
 
 Install gating (blocking install until an entitlement exists) is enforced by the
 CMS commerce flow, not by this extension.
