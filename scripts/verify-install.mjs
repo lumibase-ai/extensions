@@ -33,12 +33,21 @@ const SHAPES = {
   layout: (d) => isStr(d.id) && isComponent(d.component),
 };
 
-/** Where `react` lives for the fixture: next to any extension of this repo. */
+/**
+ * Where `react` lives for the fixture: next to any extension of this repo. Undefined when
+ * dependencies are not installed; a bundle that imports react then fails to load and is
+ * reported per artifact, while bundles that do not need it (hooks, endpoints) still verify.
+ */
 function reactDirs(root) {
   const req = createRequire(join(root, 'lumibase-pageview-counter', 'package.json'));
-  const react = dirname(req.resolve('react/package.json'));
-  const reactDom = dirname(req.resolve('react-dom/package.json'));
-  return { react, reactDom };
+  try {
+    const react = dirname(req.resolve('react/package.json'));
+    const reactDom = dirname(req.resolve('react-dom/package.json'));
+    return { react, reactDom };
+  } catch (err) {
+    if (err.code === 'MODULE_NOT_FOUND') return undefined;
+    throw err;
+  }
 }
 
 /**
@@ -57,10 +66,12 @@ export async function verifyInstall(packDir, { root = ROOT, expect } = {}) {
 
   const fixture = mkdtempSync(join(tmpdir(), 'lumibase-fixture-'));
   try {
-    const { react, reactDom } = reactDirs(root);
+    const peers = reactDirs(root);
     mkdirSync(join(fixture, 'node_modules'), { recursive: true });
-    symlinkSync(react, join(fixture, 'node_modules', 'react'), 'dir');
-    symlinkSync(reactDom, join(fixture, 'node_modules', 'react-dom'), 'dir');
+    if (peers) {
+      symlinkSync(peers.react, join(fixture, 'node_modules', 'react'), 'dir');
+      symlinkSync(peers.reactDom, join(fixture, 'node_modules', 'react-dom'), 'dir');
+    }
 
     const results = [];
     for (const { digest, file } of entries) {
